@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Investment Performance Tracker</title>
+
+  <!-- Hammer must load before Chart.js plugin for pinch-zoom to work -->
+  <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+
+  <style>
+    :root {
+      --bg:      #03050b;
+      --surface: rgba(255,255,255,0.065);
+      --line:    rgba(255,255,255,0.09);
+      --text:    #eef2ff;
+      --muted:   #7e8aa4;
+      --faint:   #46506a;
+      --green:   #3ddc84;
+      --red:     #ff5f73;
+      --blue:    #5ba4f5;
+      --gold:    #f7c55a;
+      --purple:  #a78bfa;
+      --teal:    #2dd4bf;
+      --shadow:  0 28px 72px rgba(0,0,0,0.6);
+      --rx:      26px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      min-height: 100vh;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 70% 50% at 8% 0%,   rgba(91,164,245,0.20) 0%, transparent 55%),
+        radial-gradient(ellipse 55% 40% at 92% 4%,  rgba(247,197,90,0.16) 0%, transparent 50%),
+        radial-gradient(ellipse 60% 40% at 50% 100%, rgba(61,220,132,0.11) 0%, transparent 50%),
+        linear-gradient(180deg, #010208 0%, var(--bg) 35%, #060a14 100%);
+      padding: 22px;
+    }
+
+    .app { max-width: 1580px; margin: 0 auto; }
+
+    /* ── Topbar ── */
+    .topbar {
+      position: sticky;
+      top: 14px;
+      z-index: 60;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 12px 9px 18px;
+      margin-bottom: 52px;
+      background: rgba(3,5,11,0.76);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 999px;
+      backdrop-filter: blur(36px) saturate(1.7);
+      box-shadow: 0 14px 42px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 760;
+      font-size: 0.95rem;
+      letter-spacing: -0.02em;
+    }
+
+    .orb {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 33% 28%, rgba(255,255,255,0.92), transparent 22%),
+        linear-gradient(135deg, var(--blue) 0%, var(--teal) 45%, var(--green) 100%);
+      box-shadow: 0 0 22px rgba(91,164,245,0.6), 0 0 6px rgba(91,164,245,0.3);
+    }
+
+    .toolbar { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid rgba(255,255,255,0.11);
+      color: var(--text);
+      background: rgba(255,255,255,0.075);
+      border-radius: 999px;
+      padding: 7px 15px;
+      font-size: 0.80rem;
+      font-weight: 720;
+      font-family: inherit;
+      cursor: pointer;
+      letter-spacing: 0.01em;
+      transition: transform .15s, background .15s, border-color .15s, box-shadow .15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      background: rgba(255,255,255,0.13);
+      border-color: rgba(255,255,255,0.19);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+    }
+
+    .btn:active { transform: translateY(0); }
+
+    .btn-accent {
+      background: linear-gradient(135deg, rgba(91,164,245,0.22), rgba(61,220,132,0.15));
+      border-color: rgba(91,164,245,0.32);
+      color: #b6d8ff;
+    }
+
+    .btn-accent:hover {
+      background: linear-gradient(135deg, rgba(91,164,245,0.34), rgba(61,220,132,0.24));
+      border-color: rgba(91,164,245,0.52);
+    }
+
+    /* ── Hero ── */
+    .hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 330px;
+      padding: 32px 16px 52px;
+    }
+
+    h1 {
+      font-size: clamp(3rem, 8.5vw, 9rem);
+      font-weight: 880;
+      line-height: 0.91;
+      letter-spacing: -0.07em;
+      max-width: 1100px;
+    }
+
+    .gradient-text {
+      display: inline-block;
+      background: linear-gradient(118deg, #ffffff 0%, #c6daff 22%, #a3ffd9 52%, #fde8b8 80%, #ffffff 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      padding-right: 0.05em;
+    }
+
+    .sub {
+      max-width: 620px;
+      margin: 26px auto 0;
+      color: var(--muted);
+      font-size: clamp(0.93rem, 1.35vw, 1.12rem);
+      line-height: 1.68;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 22px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(61,220,132,0.10);
+      border: 1px solid rgba(61,220,132,0.25);
+      color: var(--green);
+      font-size: 0.76rem;
+      font-weight: 750;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .pulse {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2.2s ease infinite;
+    }
+
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:0.5; transform:scale(1.4); }
+    }
+
+    /* ── Section divider ── */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 14px;
+      color: var(--faint);
+      font-size: 0.65rem;
+      font-weight: 820;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+    }
+
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+
+    /* ── Cards ── */
+    .card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(155deg, rgba(255,255,255,0.095), rgba(255,255,255,0.038));
+      border: 1px solid var(--line);
+      border-radius: var(--rx);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(30px) saturate(1.5);
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.10) 0%, transparent 38%);
+      pointer-events: none;
+    }
+
+    /* ── Metric cards ── */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(188px, 1fr));
+      gap: 13px;
+      margin-bottom: 14px;
+    }
+
+    .metric-card {
+      padding: 21px 22px 18px;
+      min-height: 120px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform .18s, box-shadow .18s;
+      cursor: default;
+    }
+
+    .metric-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 44px 90px rgba(0,0,0,0.65);
+    }
+
+    /* Colored top accent line */
+    .metric-card::after {
+      content: "";
+      position: absolute;
+      top: 0; left: 22px; right: 22px;
+      height: 2px;
+      border-radius: 0 0 3px 3px;
+    }
+
+    .c-blue::after   { background: linear-gradient(90deg, transparent, var(--blue), transparent); }
+    .c-gold::after   { background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+    .c-green::after  { background: linear-gradient(90deg, transparent, var(--green), transparent); }
+    .c-purple::after { background: linear-gradient(90deg, transparent, var(--purple), transparent); }
+    .c-teal::after   { background: linear-gradient(90deg, transparent, var(--teal), transparent); }
+    .c-red::after    { background: linear-gradient(90deg, transparent, var(--red), transparent); }
+
+    .m-label {
+      color: var(--muted);
+      font-size: 0.67rem;
+      font-weight: 820;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+
+    .m-value {
+      font-size: clamp(1.25rem, 1.85vw, 1.85rem);
+      font-weight: 840;
+      letter-spacing: -0.055em;
+      margin-top: 9px;
+      line-height: 1.05;
+    }
+
+    .m-sub {
+      font-size: 0.70rem;
+      color: var(--faint);
+      margin-top: 5px;
+      font-weight: 620;
+      letter-spacing: 0.01em;
+    }
+
+    .mono { font-variant-numeric: tabular-nums; }
+    .pos  { color: var(--green); }
+    .neg  { color: var(--red); }
+
+    /* ── Charts ── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 13px;
+      margin-bottom: 18px;
+    }
+
+    .chart-card { padding: 22px; min-height: 370px; }
+
+    .chart-head {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .chart-title {
+      font-size: 1.02rem;
+      font-weight: 770;
+      letter-spacing: -0.03em;
+    }
+
+    .chart-sub {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.79rem;
+      line-height: 1.4;
+    }
+
+    .mini-btns { display: flex; gap: 6px; flex-shrink: 0; }
+
+    .mini-btns .btn {
+      font-size: 0.72rem;
+      padding: 5px 11px;
+      color: var(--muted);
+    }
+
+    canvas {
+      position: relative;
+      z-index: 1;
+      height: 268px !important;
+      width: 100% !important;
+    }
+
+    /* ── Hint ── */
+    .hint {
+      color: var(--faint);
+      text-align: center;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      margin: 20px 0 18px;
+    }
+
+    /* ── Year nav ── */
+    .year-nav {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin: 0 0 18px;
+    }
+
+    .year-nav a {
+      color: var(--text);
+      text-decoration: none;
+      padding: 8px 18px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255,255,255,0.065);
+      backdrop-filter: blur(20px);
+      font-weight: 720;
+      font-size: 0.88rem;
+      transition: background .15s, border-color .15s, transform .15s;
+    }
+
+    .year-nav a:hover {
+      background: rgba(255,255,255,0.11);
+      border-color: rgba(255,255,255,0.20);
+      transform: translateY(-1px);
+    }
+
+    /* ── Year details ── */
+    details.year {
+      border: 1px solid var(--line);
+      border-radius: var(--rx);
+      background: rgba(255,255,255,0.048);
+      overflow: hidden;
+      box-shadow: 0 18px 55px rgba(0,0,0,0.38);
+      margin-bottom: 14px;
+      backdrop-filter: blur(30px) saturate(1.35);
+    }
+
+    summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 20px 26px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(90deg, rgba(91,164,245,0.11), rgba(255,255,255,0.045), rgba(247,197,90,0.08));
+      border-bottom: 1px solid transparent;
+      transition: background .18s;
+    }
+
+    details[open] summary { border-bottom-color: var(--line); }
+    summary:hover { background: linear-gradient(90deg, rgba(91,164,245,0.17), rgba(255,255,255,0.07), rgba(247,197,90,0.13)); }
+    summary::-webkit-details-marker { display: none; }
+
+    .year-lhs { display: flex; align-items: center; gap: 11px; }
+
+    .chevron {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.09);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.62rem;
+      flex-shrink: 0;
+      transition: transform .22s ease;
+    }
+
+    details[open] .chevron { transform: rotate(180deg); }
+
+    .year-title {
+      font-weight: 820;
+      font-size: 1.25rem;
+      letter-spacing: -0.04em;
+    }
+
+    .year-stats {
+      color: var(--muted);
+      text-align: right;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+
+    /* ── Table ── */
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      min-width: 1060px;
+    }
+
+    th, td {
+      padding: 12px 15px;
+      border-bottom: 1px solid rgba(255,255,255,0.058);
+      text-align: right;
+      white-space: nowrap;
+      font-size: 0.86rem;
+    }
+
+    th:first-child, td:first-child,
+    th:nth-child(2), td:nth-child(2) { text-align: left; }
+
+    th {
+      font-size: 0.61rem;
+      text-transform: uppercase;
+      letter-spacing: 0.13em;
+      color: var(--faint);
+      background: rgba(3,5,11,0.86);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      font-weight: 820;
+      backdrop-filter: blur(18px);
+    }
+
+    tbody tr { transition: background .12s; cursor: pointer; }
+    tbody tr:hover td { background: rgba(91,164,245,0.065); }
+    tbody tr.active td { background: rgba(61,220,132,0.08); }
+
+    /* Highlight deposit / withdrawal columns when they have values */
+    tbody tr.row-deposit  td.col-dep  { color: var(--blue); font-weight: 720; }
+    tbody tr.row-withdraw td.col-wdw  { color: var(--gold); font-weight: 720; }
+
+    td.col-zero { color: var(--faint); }
+
+    /* ── Tooltip ── */
+    .tooltip {
+      position: fixed;
+      z-index: 200;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, calc(-100% - 14px));
+      min-width: 210px;
+      background: rgba(5,8,18,0.96);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text);
+      border-radius: 17px;
+      padding: 12px 15px;
+      box-shadow: 0 22px 56px rgba(0,0,0,0.52);
+      backdrop-filter: blur(26px);
+      font-size: 0.83rem;
+      line-height: 1.5;
+      transition: opacity .1s;
+    }
+
+    .tt-title { font-weight: 760; margin-bottom: 8px; font-size: 0.88rem; }
+
+    .tt-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 1px 0;
+    }
+
+    .tt-key { color: var(--muted); }
+
+    /* ── Animations ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .metric-card { animation: fadeUp .45s ease both; }
+    .metric-card:nth-child(1) { animation-delay: .04s; }
+    .metric-card:nth-child(2) { animation-delay: .08s; }
+    .metric-card:nth-child(3) { animation-delay: .12s; }
+    .metric-card:nth-child(4) { animation-delay: .16s; }
+    .metric-card:nth-child(5) { animation-delay: .20s; }
+    .metric-card:nth-child(6) { animation-delay: .24s; }
+    .metric-card:nth-child(7) { animation-delay: .28s; }
+
+    .chart-card { animation: fadeUp .55s ease both; }
+    .chart-card:nth-child(1) { animation-delay: .14s; }
+    .chart-card:nth-child(2) { animation-delay: .20s; }
+    .chart-card:nth-child(3) { animation-delay: .26s; }
+    .chart-card:nth-child(4) { animation-delay: .32s; }
+
+    /* ── Responsive ── */
+    @media (max-width: 1120px) {
+      body { padding: 15px; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .topbar { border-radius: 22px; flex-direction: column; align-items: flex-start; gap: 9px; }
+      .toolbar { justify-content: flex-start; }
+      summary { flex-direction: column; align-items: flex-start; }
+      .year-stats { text-align: left; }
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 11px; }
+      h1 { font-size: clamp(2.7rem, 15.5vw, 4.6rem); }
+      .hero { min-height: 270px; padding: 28px 10px 42px; }
+      .card { border-radius: 20px; }
+      .chart-head { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Topbar ── -->
+  <nav class="topbar">
+    <div class="brand">
+      <div class="orb"></div>
+      <span>Investment Tracker</span>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-accent" onclick="exportCSV()">↓ Export CSV</button>
+      <button class="btn" onclick="resetZoomAll()">⟳ Reset Zoom</button>
+    </div>
+  </nav>
+
+  <!-- ── Hero ── -->
+  <header class="hero">
+    <h1><span class="gradient-text">Investment<br>Performance<br>Tracker</span></h1>
+    <p class="sub">Your complete portfolio dashboard — weekly precision, full-year visibility, zero guesswork</p>
+    <div class="status-badge">
+      <div class="pulse"></div>
+      <span id="statusText">Tracking active</span>
+    </div>
+  </header>
+
+  <!-- ── Metrics ── -->
+  <div class="divider">Summary metrics</div>
+  <section class="metrics-grid" id="metricsGrid"></section>
+
+  <!-- ── Charts ── -->
+  <div class="divider">Charts</div>
+  <section class="charts-grid">
+
+    <div class="card chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Cumulative Profit</div>
+          <div class="chart-sub">Running total since inception · scroll / pinch to zoom · drag to pan</div>
+        </div>
+        <div class="mini-btns">
+          <button class="btn" onclick="downloadChart('cumulativeChart')">PNG</button>
+          <button class="btn" onclick="resetZoom('cumulativeChart')">Reset</button>
+        </div>
+      </div>
+      <canvas id="cumulativeChart"></canvas>
+    </div>
+
+    <div class="card chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Account Balance</div>
+          <div class="chart-sub">Running balance after all deposits, profits & withdrawals</div>
+        </div>
+        <div class="mini-btns">
+          <button class="btn" onclick="downloadChart('balanceChart')">PNG</button>
+          <button class="btn" onclick="resetZoom('balanceChart')">Reset</button>
+        </div>
+      </div>
+      <canvas id="balanceChart"></canvas>
+    </div>
+
+    <div class="card chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Weekly Return</div>
+          <div class="chart-sub">Click a bar to highlight the matching row below</div>
+        </div>
+        <div class="mini-btns">
+          <button class="btn" onclick="downloadChart('weeklyChart')">PNG</button>
+          <button class="btn" onclick="resetZoom('weeklyChart')">Reset</button>
+        </div>
+      </div>
+      <canvas id="weeklyChart"></canvas>
+    </div>
+
+    <div class="card chart-card">
+      <div class="chart-head">
+        <div>
+          <div class="chart-title">Monthly Return</div>
+          <div class="chart-sub">Weekly profits aggregated by calendar month</div>
+        </div>
+        <div class="mini-btns">
+          <button class="btn" onclick="downloadChart('monthlyChart')">PNG</button>
+          <button class="btn" onclick="resetZoom('monthlyChart')">Reset</button>
+        </div>
+      </div>
+      <canvas id="monthlyChart"></canvas>
+    </div>
+
+  </section>
+
+  <p class="hint">Click any chart point, bar, or table row to focus that week · Year sections are collapsible</p>
+
+  <div class="year-nav" id="yearNav"></div>
+  <main id="yearSections"></main>
+
+</div>
+
+<div class="tooltip" id="rowTooltip">
+  <div class="tt-title" id="tt-title"></div>
+  <div class="tt-row"><span class="tt-key">Week ending</span><span id="tt-ending"></span></div>
+  <div class="tt-row"><span class="tt-key">Weekly profit</span><span id="tt-profit"></span></div>
+  <div class="tt-row"><span class="tt-key">Balance</span><span id="tt-balance"></span></div>
+  <div class="tt-row"><span class="tt-key">ROI to date</span><span id="tt-roi"></span></div>
+</div>
+
+<script>
+/* ============================================================
+   DATA — add or edit weeks here
+   ============================================================ */
+const investmentData = [
+  { year:2025, week:1,  weekEnding:"2025-07-18", deposits:49998.0,   weeklyProfit:294.12,   withdrawals:0.0      },
+  { year:2025, week:2,  weekEnding:"2025-07-25", deposits:0.0,        weeklyProfit:452.82,   withdrawals:0.0      },
+  { year:2025, week:3,  weekEnding:"2025-08-01", deposits:998.0,      weeklyProfit:477.75,   withdrawals:0.0      },
+  { year:2025, week:4,  weekEnding:"2025-08-08", deposits:0.0,        weeklyProfit:4774.37,  withdrawals:0.0      },
+  { year:2025, week:5,  weekEnding:"2025-08-15", deposits:0.0,        weeklyProfit:649.66,   withdrawals:0.0      },
+  { year:2025, week:6,  weekEnding:"2025-08-22", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:7,  weekEnding:"2025-08-29", deposits:0.0,        weeklyProfit:4038.69,  withdrawals:0.0      },
+  { year:2025, week:8,  weekEnding:"2025-09-05", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:9,  weekEnding:"2025-09-12", deposits:0.0,        weeklyProfit:154.72,   withdrawals:0.0      },
+  { year:2025, week:10, weekEnding:"2025-09-19", deposits:0.0,        weeklyProfit:632.08,   withdrawals:0.0      },
+  { year:2025, week:11, weekEnding:"2025-09-26", deposits:0.0,        weeklyProfit:-754.75,  withdrawals:0.0      },
+  { year:2025, week:12, weekEnding:"2025-10-03", deposits:15000.0,    weeklyProfit:1358.78,  withdrawals:0.0      },
+  { year:2025, week:13, weekEnding:"2025-10-10", deposits:0.0,        weeklyProfit:729.88,   withdrawals:0.0      },
+  { year:2025, week:14, weekEnding:"2025-10-17", deposits:0.0,        weeklyProfit:1453.06,  withdrawals:0.0      },
+  { year:2025, week:15, weekEnding:"2025-10-24", deposits:0.0,        weeklyProfit:2568.65,  withdrawals:0.0      },
+  { year:2025, week:16, weekEnding:"2025-10-31", deposits:0.0,        weeklyProfit:3193.55,  withdrawals:0.0      },
+  { year:2025, week:17, weekEnding:"2025-11-07", deposits:0.0,        weeklyProfit:266.95,   withdrawals:0.0      },
+  { year:2025, week:18, weekEnding:"2025-11-14", deposits:0.0,        weeklyProfit:476.51,   withdrawals:0.0      },
+  { year:2025, week:19, weekEnding:"2025-11-21", deposits:10500.0,    weeklyProfit:1710.03,  withdrawals:0.0      },
+  { year:2025, week:20, weekEnding:"2025-11-28", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:21, weekEnding:"2025-12-05", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:22, weekEnding:"2025-12-12", deposits:0.0,        weeklyProfit:1157.88,  withdrawals:0.0      },
+  { year:2025, week:23, weekEnding:"2025-12-19", deposits:0.0,        weeklyProfit:163.17,   withdrawals:0.0      },
+  { year:2025, week:24, weekEnding:"2025-12-26", deposits:0.0,        weeklyProfit:-1790.0,  withdrawals:32500.0  },
+  { year:2025, week:25, weekEnding:"2026-01-02", deposits:0.0,        weeklyProfit:659.37,   withdrawals:0.0      },
+  { year:2025, week:26, weekEnding:"2026-01-09", deposits:0.0,        weeklyProfit:391.23,   withdrawals:0.0      },
+  { year:2025, week:27, weekEnding:"2026-01-16", deposits:0.0,        weeklyProfit:1116.56,  withdrawals:0.0      },
+  { year:2025, week:28, weekEnding:"2026-01-23", deposits:0.0,        weeklyProfit:1528.0,   withdrawals:5000.0   },
+  { year:2025, week:29, weekEnding:"2026-01-30", deposits:0.0,        weeklyProfit:1021.16,  withdrawals:0.0      },
+  { year:2025, week:30, weekEnding:"2026-02-06", deposits:145024.0,   weeklyProfit:1478.56,  withdrawals:0.0      },
+  { year:2025, week:31, weekEnding:"2026-02-13", deposits:0.0,        weeklyProfit:2680.37,  withdrawals:0.0      },
+  { year:2025, week:32, weekEnding:"2026-02-20", deposits:0.0,        weeklyProfit:5693.29,  withdrawals:8000.0   },
+  { year:2025, week:33, weekEnding:"2026-02-27", deposits:0.0,        weeklyProfit:1678.29,  withdrawals:0.0      },
+  { year:2025, week:34, weekEnding:"2026-03-06", deposits:0.0,        weeklyProfit:2355.43,  withdrawals:0.0      },
+  { year:2025, week:35, weekEnding:"2026-03-13", deposits:0.0,        weeklyProfit:3719.53,  withdrawals:0.0      },
+  { year:2025, week:36, weekEnding:"2026-03-20", deposits:0.0,        weeklyProfit:4176.45,  withdrawals:12000.0  },
+  { year:2025, week:37, weekEnding:"2026-03-27", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:38, weekEnding:"2026-04-03", deposits:0.0,        weeklyProfit:319.0,    withdrawals:0.0      },
+  { year:2025, week:39, weekEnding:"2026-04-10", deposits:0.0,        weeklyProfit:5222.56,  withdrawals:0.0      },
+  { year:2025, week:40, weekEnding:"2026-04-17", deposits:0.0,        weeklyProfit:3304.0,   withdrawals:7500.0   },
+  { year:2025, week:41, weekEnding:"2026-04-24", deposits:0.0,        weeklyProfit:1909.5,   withdrawals:0.0      },
+  { year:2025, week:42, weekEnding:"2026-05-01", deposits:0.0,        weeklyProfit:4152.72,  withdrawals:0.0      },
+  { year:2025, week:43, weekEnding:"2026-05-08", deposits:0.0,        weeklyProfit:4606.36,  withdrawals:0.0      },
+  { year:2025, week:44, weekEnding:"2026-05-15", deposits:0.0,        weeklyProfit:6894.71,  withdrawals:8000.0   },
+  { year:2025, week:45, weekEnding:"2026-05-22", deposits:0.0,        weeklyProfit:7303.47,  withdrawals:0.0      },
+  { year:2025, week:46, weekEnding:"2026-05-29", deposits:0.0,        weeklyProfit:8061.72,  withdrawals:0.0      },
+  { year:2025, week:47, weekEnding:"2026-06-05", deposits:0.0,        weeklyProfit:8875.69,  withdrawals:0.0      },
+  { year:2025, week:48, weekEnding:"2026-06-12", deposits:0.0,        weeklyProfit:3807.0,   withdrawals:0.0      },
+  { year:2025, week:49, weekEnding:"2026-06-19", deposits:0.0,        weeklyProfit:5830.83,  withdrawals:0.0      },
+  { year:2025, week:50, weekEnding:"2026-06-26", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:51, weekEnding:"2026-07-03", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+  { year:2025, week:52, weekEnding:"2026-07-10", deposits:0.0,        weeklyProfit:0.0,      withdrawals:0.0      },
+];
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+const fmt = (n, dec = 2) =>
+  (Number(n) || 0).toLocaleString(undefined, {
+    style: "currency", currency: "USD",
+    minimumFractionDigits: dec, maximumFractionDigits: dec
+  });
+
+const pct  = n => `${(Number(n) || 0).toFixed(2)}%`;
+const sign = n => n < 0 ? "neg" : n > 0 ? "pos" : "";
+
+const monthKey = iso => {
+  if (!iso) return "";
+  const d = new Date(iso + "T12:00:00");
+  return d.toLocaleString(undefined, { month: "short", year: "2-digit" });
+};
+
+/* ============================================================
+   COMPUTED ROWS
+   ============================================================ */
+function computedRows() {
+  const sorted = [...investmentData].sort((a, b) => a.year - b.year || a.week - b.week);
+  let cumProfit = 0, depTotal = 0, wdwTotal = 0, balance = 0;
+
+  return sorted.map(r => {
+    const dep = Number(r.deposits)     || 0;
+    const prf = Number(r.weeklyProfit) || 0;
+    const wdw = Number(r.withdrawals)  || 0;
+
+    depTotal   += dep;
+    wdwTotal   += wdw;
+    cumProfit  += prf;
+    balance    += dep + prf - wdw;
+
+    const net = depTotal - wdwTotal;
+    const roi = net ? cumProfit / net * 100 : 0;
+
+    return {
+      ...r,
+      deposits: dep, weeklyProfit: prf, withdrawals: wdw,
+      balance, cumulativeProfit: cumProfit, roi,
+      label: `${r.year} W${String(r.week).padStart(2, "0")}`
+    };
+  });
+}
+
+/* ============================================================
+   STATS
+   ============================================================ */
+function calcStats(rows) {
+  const active   = rows.filter(r => r.weeklyProfit !== 0);
+  const wins     = rows.filter(r => r.weeklyProfit > 0);
+  const losses   = rows.filter(r => r.weeklyProfit < 0);
+  const winRate  = active.length ? wins.length / active.length * 100 : 0;
+  const avgWeekly = active.length
+    ? active.reduce((s, r) => s + r.weeklyProfit, 0) / active.length : 0;
+
+  const profits  = rows.map(r => r.weeklyProfit);
+  const bestPrf  = Math.max(...profits);
+  const worstPrf = Math.min(...profits);
+  const bestRow  = rows.find(r => r.weeklyProfit === bestPrf);
+
+  // Current winning streak (trailing)
+  let streak = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i].weeklyProfit > 0)       streak++;
+    else if (rows[i].weeklyProfit !== 0) break;
+  }
+
+  // Max drawdown on balance (%)
+  let peak = -Infinity, maxDD = 0;
+  rows.forEach(r => {
+    if (r.balance > peak) peak = r.balance;
+    const dd = peak > 0 ? (peak - r.balance) / peak * 100 : 0;
+    if (dd > maxDD) maxDD = dd;
+  });
+
+  return { winRate, avgWeekly, bestPrf, worstPrf, bestRow, streak, maxDD, wins: wins.length, losses: losses.length };
+}
+
+/* ============================================================
+   RENDER METRICS
+   ============================================================ */
+function renderMetrics(rows) {
+  const dep  = rows.reduce((s, r) => s + r.deposits, 0);
+  const wdw  = rows.reduce((s, r) => s + r.withdrawals, 0);
+  const prf  = rows.at(-1)?.cumulativeProfit || 0;
+  const bal  = [...rows].reverse().find(r => r.balance > 0)?.balance ?? rows.at(-1)?.balance ?? 0;
+  const roi  = dep - wdw ? prf / (dep - wdw) * 100 : 0;
+  const s    = calcStats(rows);
+
+  const cards = [
+    { label: "Total Deposits",    value: fmt(dep),      sub: `${rows.filter(r=>r.deposits>0).length} deposit events`,    color: "c-blue",   num: dep  },
+    { label: "Total Withdrawals", value: fmt(wdw),      sub: `${rows.filter(r=>r.withdrawals>0).length} withdrawal events`, color: "c-gold", num: wdw  },
+    { label: "Cumulative Profit", value: fmt(prf),      sub: `Avg ${fmt(s.avgWeekly)} / active wk`, color: prf>=0?"c-green":"c-red", num: prf  },
+    { label: "Current Balance",   value: fmt(bal),      sub: `Net capital: ${fmt(dep-wdw)}`,         color: "c-purple",  num: bal  },
+    { label: "Overall ROI",       value: pct(roi),      sub: "On net invested capital",              color: roi>=0?"c-teal":"c-red", num: roi  },
+    { label: "Win Rate",          value: pct(s.winRate),sub: `${s.wins}W · ${s.losses}L${s.streak>1?" · "+s.streak+"-wk streak":""}`, color: s.winRate>=60?"c-green":"c-red", num: s.winRate },
+    { label: "Best Week",         value: fmt(s.bestPrf),sub: s.bestRow?.label ?? "",                 color: "c-green",   num: s.bestPrf },
+  ];
+
+  document.getElementById("metricsGrid").innerHTML = cards.map(c => `
+    <div class="card metric-card ${c.color}">
+      <div class="m-label">${c.label}</div>
+      <div>
+        <div class="m-value mono ${sign(c.num)}">${c.value}</div>
+        <div class="m-sub">${c.sub}</div>
+      </div>
+    </div>`).join("");
+}
+
+/* ============================================================
+   CHARTS
+   ============================================================ */
+const charts = {};
+
+function grad(ctx, area, ca, cb) {
+  const g = ctx.createLinearGradient(0, area.top, 0, area.bottom);
+  g.addColorStop(0, ca); g.addColorStop(1, cb);
+  return g;
+}
+
+function baseOpts(labels) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    onClick(_, els) {
+      if (els.length) focusWeek(labels[els[0].index]);
+    },
+    plugins: {
+      legend: {
+        labels: {
+          color: "#7e8aa4", boxWidth: 8, boxHeight: 8,
+          usePointStyle: true, pointStyleWidth: 8,
+          font: { size: 12, weight: "700" }
+        }
+      },
+      tooltip: {
+        backgroundColor: "rgba(3,6,16,0.97)",
+        titleColor: "#eef2ff", bodyColor: "#7e8aa4",
+        borderColor: "rgba(255,255,255,0.11)", borderWidth: 1,
+        padding: 13, cornerRadius: 13, displayColors: true,
+        callbacks: {
+          label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y ?? c.parsed)}`
+        }
+      },
+      zoom: {
+        pan:  { enabled: true, mode: "x" },
+        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+      }
+    },
+    scales: {
+      x: {
+        ticks: {
+          color: "#46506a", maxRotation: 0, autoSkip: true,
+          maxTicksLimit: 10, font: { size: 11, weight: "650" }
+        },
+        grid:   { display: false },
+        border: { display: false }
+      },
+      y: {
+        ticks: {
+          color: "#46506a", callback: v => fmt(v, 0),
+          maxTicksLimit: 6, font: { size: 11, weight: "650" }
+        },
+        grid:   { color: "rgba(255,255,255,0.055)" },
+        border: { display: false }
+      }
+    }
+  };
+}
+
+const LINE_PALETTES = [
+  { border1:"rgba(91,164,245,1)",  border2:"rgba(61,220,132,1)",  fill1:"rgba(91,164,245,0.22)", fill2:"rgba(61,220,132,0.01)" },
+  { border1:"rgba(167,139,250,1)", border2:"rgba(45,212,191,1)",  fill1:"rgba(167,139,250,0.2)", fill2:"rgba(45,212,191,0.01)" },
+];
+
+function makeLineChart(id, labels, datasets) {
+  const ctx = document.getElementById(id)?.getContext("2d");
+  if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+
+  charts[id] = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: datasets.map(ds => ({
+        borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5,
+        tension: 0.36, fill: true, ...ds
+      }))
+    },
+    options: baseOpts(labels),
+    plugins: [{
+      id: "lineGrad",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        chart.data.datasets.forEach((ds, i) => {
+          const p = LINE_PALETTES[i % LINE_PALETTES.length];
+          ds.borderColor     = grad(ctx, chartArea, p.border1, p.border2);
+          ds.backgroundColor = grad(ctx, chartArea, p.fill1,   p.fill2);
+        });
+      }
+    }]
+  });
+}
+
+function makeBarChart(id, labels, datasets) {
+  const ctx = document.getElementById(id)?.getContext("2d");
+  if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+
+  charts[id] = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels,
+      datasets: datasets.map(ds => ({
+        borderWidth: 0, borderRadius: 9, borderSkipped: false, ...ds
+      }))
+    },
+    options: baseOpts(labels),
+    plugins: [{
+      id: "barColors",
+      beforeDatasetsDraw(chart) {
+        chart.data.datasets.forEach(ds => {
+          ds.backgroundColor      = c => c.raw < 0 ? "rgba(255,95,115,0.74)"  : "rgba(91,164,245,0.74)";
+          ds.hoverBackgroundColor = c => c.raw < 0 ? "rgba(255,95,115,0.95)"  : "rgba(91,164,245,0.95)";
+        });
+      }
+    }]
+  });
+}
+
+function renderCharts(rows) {
+  const labels = rows.map(r => r.label);
+
+  makeLineChart("cumulativeChart", labels,
+    [{ label: "Cumulative Profit", data: rows.map(r => r.cumulativeProfit) }]);
+
+  makeLineChart("balanceChart", labels,
+    [{ label: "Account Balance", data: rows.map(r => r.balance) }]);
+
+  makeBarChart("weeklyChart", labels,
+    [{ label: "Weekly Profit", data: rows.map(r => r.weeklyProfit) }]);
+
+  // Monthly aggregation
+  const monthly = {};
+  rows.forEach(r => {
+    const k = monthKey(r.weekEnding) || `M${Math.ceil(r.week / 4.34)}`;
+    monthly[k] = (monthly[k] || 0) + r.weeklyProfit;
+  });
+  const mEntries = Object.entries(monthly);
+  makeBarChart("monthlyChart", mEntries.map(([k]) => k),
+    [{ label: "Monthly Return", data: mEntries.map(([, v]) => v) }]);
+}
+
+/* ============================================================
+   YEAR TABLES
+   ============================================================ */
+function renderYearNav(rows) {
+  const years = [...new Set(rows.map(r => r.year))].sort((a, b) => b - a);
+  document.getElementById("yearNav").innerHTML =
+    years.map(y => `<a href="#year-${y}">${y}</a>`).join("");
+}
+
+function renderYears(rows) {
+  const grouped = rows.reduce((acc, r) => {
+    (acc[r.year] ??= []).push(r);
+    return acc;
+  }, {});
+
+  document.getElementById("yearSections").innerHTML = Object.keys(grouped)
+    .sort((a, b) => b - a)
+    .map((year, idx) => {
+      const yr  = grouped[year];
+      const dep  = yr.reduce((s, r) => s + r.deposits, 0);
+      const wdw  = yr.reduce((s, r) => s + r.withdrawals, 0);
+      const prf  = yr.reduce((s, r) => s + r.weeklyProfit, 0);
+      const wins = yr.filter(r => r.weeklyProfit > 0).length;
+
+      return `<details class="year" id="year-${year}"${idx === 0 ? " open" : ""}>
+        <summary>
+          <div class="year-lhs">
+            <span class="chevron">▾</span>
+            <span class="year-title">${year} · 52-week tracker</span>
+          </div>
+          <div class="year-stats">
+            Profit <strong style="color:${prf>=0?"var(--green)":"var(--red)"}">${fmt(prf)}</strong>
+            &nbsp;·&nbsp; Deposits ${fmt(dep)}
+            &nbsp;·&nbsp; Withdrawals ${fmt(wdw)}
+            &nbsp;·&nbsp; ${wins} positive weeks
+          </div>
+        </summary>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>Week</th>
+              <th>Week Ending</th>
+              <th>Deposits</th>
+              <th>Weekly Profit</th>
+              <th>Cum. Profit</th>
+              <th>Withdrawals</th>
+              <th>Balance</th>
+              <th>ROI</th>
+            </tr></thead>
+            <tbody>
+              ${yr.map(r => `
+                <tr
+                  data-label="${r.label}"
+                  data-ending="${r.weekEnding || ""}"
+                  data-profit="${r.weeklyProfit}"
+                  data-balance="${r.balance}"
+                  data-roi="${r.roi}"
+                  class="${r.deposits>0?"row-deposit ":""}${r.withdrawals>0?"row-withdraw":""}"
+                >
+                  <td>Week ${r.week}</td>
+                  <td>${r.weekEnding || "—"}</td>
+                  <td class="mono col-dep${r.deposits===0?" col-zero":""}">${r.deposits>0?fmt(r.deposits):"—"}</td>
+                  <td class="mono ${sign(r.weeklyProfit)}">${fmt(r.weeklyProfit)}</td>
+                  <td class="mono ${sign(r.cumulativeProfit)}">${fmt(r.cumulativeProfit)}</td>
+                  <td class="mono col-wdw${r.withdrawals===0?" col-zero":""}">${r.withdrawals>0?fmt(r.withdrawals):"—"}</td>
+                  <td class="mono">${fmt(r.balance)}</td>
+                  <td class="mono ${sign(r.roi)}">${pct(r.roi)}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </details>`;
+    }).join("");
+
+  attachRowInteractions();
+}
+
+/* ============================================================
+   INTERACTIONS
+   ============================================================ */
+function focusWeek(label) {
+  document.querySelectorAll("tbody tr").forEach(row =>
+    row.classList.toggle("active", row.dataset.label === label)
+  );
+  const row = document.querySelector(`tbody tr[data-label="${label}"]`);
+  if (row) {
+    row.closest("details")?.setAttribute("open", "");
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+function attachRowInteractions() {
+  const tip      = document.getElementById("rowTooltip");
+  const ttTitle  = document.getElementById("tt-title");
+  const ttEnding = document.getElementById("tt-ending");
+  const ttProfit = document.getElementById("tt-profit");
+  const ttBal    = document.getElementById("tt-balance");
+  const ttRoi    = document.getElementById("tt-roi");
+
+  document.querySelectorAll("tbody tr").forEach(row => {
+    row.addEventListener("click", () => focusWeek(row.dataset.label));
+
+    row.addEventListener("mousemove", e => {
+      const p = parseFloat(row.dataset.profit);
+      const r = parseFloat(row.dataset.roi);
+
+      ttTitle.textContent  = row.dataset.label;
+      ttEnding.textContent = row.dataset.ending || "—";
+
+      ttProfit.textContent  = fmt(p);
+      ttProfit.className    = sign(p);
+
+      ttBal.textContent    = fmt(parseFloat(row.dataset.balance));
+
+      ttRoi.textContent    = pct(r);
+      ttRoi.className      = sign(r);
+
+      tip.style.left    = `${e.clientX}px`;
+      tip.style.top     = `${e.clientY}px`;
+      tip.style.opacity = "1";
+    });
+
+    row.addEventListener("mouseleave", () => { tip.style.opacity = "0"; });
+  });
+}
+
+/* ============================================================
+   EXPORT
+   ============================================================ */
+function exportCSV() {
+  const rows = computedRows();
+  const hdr  = ["Year","Week","Week Ending","Deposits","Weekly Profit","Cum. Profit","Withdrawals","Balance","ROI %"];
+  const body = rows.map(r => [
+    r.year, r.week, r.weekEnding || "",
+    r.deposits.toFixed(2), r.weeklyProfit.toFixed(2), r.cumulativeProfit.toFixed(2),
+    r.withdrawals.toFixed(2), r.balance.toFixed(2), r.roi.toFixed(4)
+  ].join(","));
+
+  const blob = new Blob([[hdr.join(","), ...body].join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href     = URL.createObjectURL(blob);
+  a.download = "investment_tracker.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ============================================================
+   CHART UTILITIES
+   ============================================================ */
+function downloadChart(id) {
+  const a = document.createElement("a");
+  a.href     = document.getElementById(id).toDataURL("image/png");
+  a.download = `${id}.png`;
+  a.click();
+}
+
+function resetZoom(id) { charts[id]?.resetZoom?.(); }
+
+function resetZoomAll() { Object.values(charts).forEach(c => c.resetZoom?.()); }
+
+/* ============================================================
+   INIT
+   ============================================================ */
+const rows = computedRows();
+
+renderMetrics(rows);
+renderYearNav(rows);
+renderYears(rows);
+renderCharts(rows);
+
+// Status badge — show streak if one exists
+const { streak } = calcStats(rows);
+if (streak > 1) {
+  document.getElementById("statusText").textContent = `${streak}-week winning streak`;
+}
+</script>
+</body>
+</html>
